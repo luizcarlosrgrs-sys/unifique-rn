@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: unifique-rn
+    env: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: NODE_ENV
+        value: production
+    disk:
+      name: unifique-rn-data
+      mountPath: /opt/render/project/src/data
+      sizeGB: 1

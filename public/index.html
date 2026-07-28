@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unifique RN</title>
+<style>
+:root{
+  --primary:#0B3D91; --primary-dark:#062A63; --primary-light:#3E8EF7;
+  --bg:#EEF3FB; --card:#FFFFFF; --text:#16223D; --muted:#5A6B8C;
+  --ok:#1B8A5A; --warn:#C77700; --danger:#C0392B; --border:#DCE5F5;
+}
+*{box-sizing:border-box;}
+body{margin:0;font-family:'Segoe UI',Arial,sans-serif;background:var(--bg);color:var(--text);}
+.topbar{background:linear-gradient(90deg,var(--primary-dark),var(--primary));color:#fff;padding:14px 24px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 2px 8px rgba(0,0,0,.15);}
+.topbar .brand{font-weight:700;font-size:20px;}
+.topbar .brand span{color:#9CC4FF;}
+.topbar .userinfo{display:flex;align-items:center;gap:14px;font-size:14px;}
+.btn{background:var(--primary);color:#fff;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:13px;}
+.btn:hover{background:var(--primary-dark);}
+.btn.secondary{background:#fff;color:var(--primary);border:1px solid var(--primary);}
+.btn.secondary:hover{background:#EAF1FE;}
+.btn.danger{background:var(--danger);}
+.btn.small{padding:4px 10px;font-size:12px;}
+.container{max-width:1200px;margin:0 auto;padding:22px;}
+.tabs{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap;}
+.tab{padding:9px 16px;border-radius:8px 8px 0 0;background:#DCE7FB;color:var(--primary-dark);cursor:pointer;font-size:14px;font-weight:600;border:1px solid var(--border);border-bottom:none;}
+.tab.active{background:var(--card);color:var(--primary);position:relative;top:1px;}
+.card{background:var(--card);border-radius:10px;padding:20px;box-shadow:0 1px 4px rgba(20,40,80,.08);margin-bottom:18px;border:1px solid var(--border);}
+.card h3{margin-top:0;color:var(--primary-dark);}
+.grid{display:grid;gap:16px;}
+.grid.kpis{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));}
+.kpi{background:linear-gradient(135deg,var(--primary),var(--primary-light));color:#fff;border-radius:10px;padding:16px;}
+.kpi .label{font-size:12px;opacity:.85;text-transform:uppercase;}
+.kpi .value{font-size:26px;font-weight:700;margin-top:4px;}
+.kpi .sub{font-size:12px;margin-top:6px;opacity:.9;}
+table{width:100%;border-collapse:collapse;font-size:13.5px;}
+th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;}
+th{background:#F2F6FD;color:var(--primary-dark);}
+input,select{padding:8px;border:1px solid var(--border);border-radius:6px;font-size:13px;width:100%;}
+label{font-size:12.5px;color:var(--muted);font-weight:600;display:block;margin-bottom:3px;}
+.formrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px;}
+.badge{padding:3px 9px;border-radius:20px;font-size:11.5px;font-weight:700;}
+.badge.ok{background:#DFF5E9;color:var(--ok);}
+.badge.warn{background:#FBEBD8;color:var(--warn);}
+.badge.danger{background:#FBE0DC;color:var(--danger);}
+.login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--primary-dark),var(--primary) 60%,#1560C9);}
+.login-card{background:#fff;border-radius:14px;padding:36px;width:360px;box-shadow:0 10px 40px rgba(0,0,0,.3);}
+.login-card h1{color:var(--primary-dark);margin:0 0 4px;font-size:24px;}
+.login-card .sub{color:var(--muted);font-size:13px;margin-bottom:22px;}
+.role-select{display:flex;gap:8px;margin-bottom:16px;}
+.role-select button{flex:1;padding:8px 4px;font-size:12.5px;border-radius:6px;border:1px solid var(--border);background:#F2F6FD;color:var(--primary-dark);cursor:pointer;font-weight:600;}
+.role-select button.active{background:var(--primary);color:#fff;border-color:var(--primary);}
+.errormsg{color:var(--danger);font-size:12.5px;margin-top:8px;min-height:16px;}
+.diffbox{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.diffitem{background:#FBE0DC;border-left:4px solid var(--danger);padding:6px 10px;border-radius:4px;margin-bottom:6px;font-size:13px;}
+.empty{color:var(--muted);font-style:italic;padding:14px 0;}
+.pill{display:inline-block;background:#EAF1FE;color:var(--primary-dark);padding:2px 9px;border-radius:20px;font-size:11.5px;font-weight:700;margin-right:6px;}
+.progress-track{background:#E4ECFA;border-radius:20px;height:10px;overflow:hidden;margin-top:6px;}
+.progress-fill{background:var(--primary-light);height:100%;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const API = '/api';
+let token = localStorage.getItem('unifique_token') || null;
+let user = JSON.parse(localStorage.getItem('unifique_user') || 'null');
+let loginTipo = 'admin';
+let ui = { adminTab:'gerentes', gerTab:'dashboard', venTab:'dashboard', filtroVendedorId:'', filtroMes:'', filtroKpi:'todos' };
+let cacheGerentes = [], cacheVendedores = [];
+
+async function api(path, opts={}){
+  const headers = Object.assign({'Content-Type':'application/json'}, opts.headers||{});
+  if(token) headers['Authorization'] = 'Bearer '+token;
+  const res = await fetch(API+path, Object.assign({}, opts, {headers}));
+  if(res.status === 401){ doLogout(); throw new Error('Sessão expirada'); }
+  if(!res.ok){
+    let msg = 'Erro na requisição';
+    try{ const j = await res.json(); msg = j.erro || msg; }catch(e){}
+    throw new Error(msg);
+  }
+  if(res.status === 204) return null;
+  return res.json();
+}
+function fmtR(v){ return 'R$ ' + (v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function mesAtual(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+
+function render(){
+  const app = document.getElementById('app');
+  if(!user){ app.innerHTML = renderLogin(); attachLoginEvents(); return; }
+  app.innerHTML = '<div class="topbar"><div class="brand">Unifique <span>RN</span></div>' +
+    '<div class="userinfo"><span>'+user.nome+' · '+labelTipo(user.tipo)+'</span>' +
+    '<button class="btn secondary" onclick="doLogout()">Sair</button></div></div>' +
+    '<div class="container" id="content">Carregando...</div>';
+  loadView();
+}
+function labelTipo(t){ return t==='admin'?'Administrador':(t==='gerente'?'Gerente':'Consultor'); }
+
+/* ---------- LOGIN ---------- */
+function renderLogin(){
+  return `<div class="login-wrap"><div class="login-card">
+    <h1>Unifique RN</h1>
+    <div class="sub">Gestão de vendas e comissionamento</div>
+    <div class="role-select">
+      <button data-r="admin" class="${loginTipo==='admin'?'active':''}">Admin</button>
+      <button data-r="gerente" class="${loginTipo==='gerente'?'active':''}">Gerente</button>
+      <button data-r="vendedor" class="${loginTipo==='vendedor'?'active':''}">Consultor</button>
+    </div>
+    <label>Usuário</label><input id="loginUser" style="margin-bottom:10px;">
+    <label>Senha</label><input id="loginPass" type="password" style="margin-bottom:16px;">
+    <button class="btn" style="width:100%" onclick="doLogin()">Entrar</button>
+    <div class="errormsg" id="loginError"></div>
+    <div style="font-size:11.5px;color:var(--muted);margin-top:20px;text-align:center;">Admin demo: admin / admin123</div>
+  </div></div>`;
+}
+function attachLoginEvents(){
+  document.querySelectorAll('.role-select button').forEach(b=>{ b.onclick=()=>{ loginTipo=b.dataset.r; render(); }; });
+  document.getElementById('loginPass').addEventListener('keydown', e=>{ if(e.key==='Enter') doLogin(); });
+}
+async function doLogin(){
+  const login = document.getElementById('loginUser').value.trim();
+  const senha = document.getElementById('loginPass').value;
+  const err = document.getElementById('loginError');
+  try{
+    const r = await api('/auth/login', {method:'POST', body: JSON.stringify({tipo:loginTipo, login, senha})});
+    token = r.token; user = r.user;
+    localStorage.setItem('unifique_token', token);
+    localStorage.setItem('unifique_user', JSON.stringify(user));
+    render();
+  }catch(e){ err.textContent = e.message; }
+}
+function doLogout(){
+  token=null; user=null;
+  localStorage.removeItem('unifique_token'); localStorage.removeItem('unifique_user');
+  render();
+}
+
+/* ---------- DISPATCH ---------- */
+async function loadView(){
+  const c = document.getElementById('content');
+  try{
+    if(user.tipo==='admin') await renderAdmin(c);
+    else if(user.tipo==='gerente') await renderGerente(c);
+    else await renderVendedor(c);
+  }catch(e){ c.innerHTML = '<div class="card">Erro: '+e.message+'</div>'; }
+}
+function tabsHtml(tabs, current, attr){
+  return '<div class="tabs">'+tabs.map(([k,l])=>`<div class="tab ${current===k?'active':''}" data-${attr}="${k}">${l}</div>`).join('')+'</div>';
+}
+function bindTabs(attr, uiField, cb){
+  document.querySelectorAll('[data-'+attr+']').forEach(el=>{
+    el.onclick = ()=>{ ui[uiField]=el.dataset[attr]; cb(); };
+  });
+}
+
+/* ================= ADMIN ================= */
+async function renderAdmin(c){
+  cacheGerentes = await api('/gerentes');
+  cacheVendedores = await api('/vendedores');
+  const tabs=[['gerentes','Gerentes'],['vendedores','Vendedores']];
+  let content = ui.adminTab==='gerentes' ? adminGerentesHtml() : adminVendedoresHtml();
+  c.innerHTML = tabsHtml(tabs, ui.adminTab, 'atab') + content;
+  bindTabs('atab','adminTab', ()=>loadView());
+}
+function adminGerentesHtml(){
+  let rows = cacheGerentes.map(g=>{
+    const nv = cacheVendedores.filter(v=>v.gerenteId===g.id).length;
+    return `<tr><td>${g.nome}</td><td>${g.login}</td><td>${nv} vendedor(es)</td>
+      <td><button class="btn small secondary" onclick="editGerente('${g.id}')">Editar</button>
+      <button class="btn small danger" onclick="delGerente('${g.id}')">Excluir</button></td></tr>`;
+  }).join('') || '<tr><td colspan="4" class="empty">Nenhum gerente cadastrado.</td></tr>';
+  return `<div class="card"><h3>Cadastro de Gerentes</h3>
+    <div class="formrow">
+      <div><label>Nome</label><input id="gNome"></div>
+      <div><label>Login</label><input id="gLogin"></div>
+      <div><label>Senha</label><input id="gSenha"></div>
+      <div style="align-self:end"><button class="btn" style="width:100%" onclick="addGerente()">+ Adicionar</button></div>
+    </div>
+    <table><thead><tr><th>Nome</th><th>Login</th><th>Equipe</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table>
+  </div>`;
+}
+async function addGerente(){
+  const nome=gv('gNome'), login=gv('gLogin'), senha=gv('gSenha');
+  if(!nome||!login||!senha) return alert('Preencha nome, login e senha.');
+  try{ await api('/gerentes',{method:'POST', body:JSON.stringify({nome,login,senha})}); loadView(); }
+  catch(e){ alert(e.message); }
+}
+async function editGerente(id){
+  const g = cacheGerentes.find(x=>x.id===id);
+  const nome=prompt('Nome:', g.nome); if(nome===null) return;
+  const login=prompt('Login:', g.login); if(login===null) return;
+  const senha=prompt('Nova senha (deixe em branco para manter):',''); 
+  try{ await api('/gerentes/'+id,{method:'PUT', body:JSON.stringify({nome,login,senha: senha||undefined})}); loadView(); }
+  catch(e){ alert(e.message); }
+}
+async function delGerente(id){
+  if(!confirm('Excluir este gerente?')) return;
+  await api('/gerentes/'+id,{method:'DELETE'}); loadView();
+}
+function adminVendedoresHtml(){
+  const opts = cacheGerentes.map(g=>`<option value="${g.id}">${g.nome}</option>`).join('');
+  let rows = cacheVendedores.map(v=>{
+    const g = cacheGerentes.find(x=>x.id===v.gerenteId);
+    return `<tr><td>${v.nome}</td><td>${v.login}</td><td>${g?g.nome:'<em>sem gerente</em>'}</td>
+      <td><button class="btn small secondary" onclick="editVendedor('${v.id}')">Editar</button>
+      <button class="btn small danger" onclick="delVendedor('${v.id}')">Excluir</button></td></tr>`;
+  }).join('') || '<tr><td colspan="4" class="empty">Nenhum vendedor cadastrado.</td></tr>';
+  return `<div class="card"><h3>Cadastro de Vendedores</h3>
+    <div class="formrow">
+      <div><label>Nome</label><input id="vNome"></div>
+      <div><label>Login</label><input id="vLogin"></div>
+      <div><label>Senha</label><input id="vSenha"></div>
+      <div><label>Gerente</label><select id="vGerente"><option value="">Selecione</option>${opts}</select></div>
+      <div style="align-self:end"><button class="btn" style="width:100%" onclick="addVendedor()">+ Adicionar</button></div>
+    </div>
+    <table><thead><tr><th>Nome</th><th>Login</th><th>Gerente</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table>
+  </div>`;
+}
+async function addVendedor(){
+  const nome=gv('vNome'), login=gv('vLogin'), senha=gv('vSenha'), gerenteId=gv('vGerente');
+  if(!nome||!login||!senha) return alert('Preencha nome, login e senha.');
+  try{ await api('/vendedores',{method:'POST', body:JSON.stringify({nome,login,senha,gerenteId})}); loadView(); }
+  catch(e){ alert(e.message); }
+}
+async function editVendedor(id){
+  const v = cacheVendedores.find(x=>x.id===id);
+  const nome=prompt('Nome:', v.nome); if(nome===null) return;
+  const login=prompt('Login:', v.login); if(login===null) return;
+  const senha=prompt('Nova senha (deixe em branco para manter):','');
+  try{ await api('/vendedores/'+id,{method:'PUT', body:JSON.stringify({nome,login,senha: senha||undefined})}); loadView(); }
+  catch(e){ alert(e.message); }
+}
+async function delVendedor(id){
+  if(!confirm('Excluir este vendedor?')) return;
+  await api('/vendedores/'+id,{method:'DELETE'}); loadView();
+}
+function gv(id){ return document.getElementById(id).value.trim(); }
+
+/* ================= GERENTE ================= */
+async function renderGerente(c){
+  const tabs=[['dashboard','Dashboard'],['contestacoes','Contestações'],['comissoes','Comissões'],['historico','Histórico']];
+  c.innerHTML = tabsHtml(tabs, ui.gerTab, 'gtab') + '<div id="gerContent">Carregando...</div>';
+  bindTabs('gtab','gerTab', ()=>loadView());
+  const gc = document.getElementById('gerContent');
+  if(ui.gerTab==='dashboard') gc.innerHTML = await gerDashboardHtml();
+  else if(ui.gerTab==='contestacoes') gc.innerHTML = await contestacoesHtml('gerente');
+  else if(ui.gerTab==='comissoes') gc.innerHTML = await gerComissoesHtml();
+  else gc.innerHTML = await historicoHtml();
+  bindDashboardEvents();
+}
+async function gerDashboardHtml(){
+  // vendedores da equipe via ranking endpoint (nao exige rota admin)
+  const mes = ui.filtroMes || mesAtual();
+  ui.filtroMes = mes;
+  const ranking = await api('/ranking/'+user.id+'?mes='+mes);
+  const alvos = ui.filtroVendedorId ? ranking.filter(r=>r.id===ui.filtroVendedorId) : ranking;
+  let totBL=0, totMovel=0, totReno=0, totComissao=0, totVendas=0;
+  alvos.forEach(k=>{ totBL+=k.qtdBL; totMovel+=k.qtdMovel5G; totReno+=k.rReno; totComissao+=k.comissaoTotal; totVendas+=k.totalVendas; });
+
+  const vendOpts = '<option value="">Toda a equipe</option>' + ranking.map(v=>`<option value="${v.id}" ${ui.filtroVendedorId===v.id?'selected':''}>${v.nome}</option>`).join('');
+  const kpiLabels={todos:'Todos os KPIs',qtdBL:'QTD Banda Larga',qtdMovel5G:'QTD Móvel 5G',rReno:'R$ Renovações'};
+  const kpiSelect = Object.keys(kpiLabels).map(k=>`<option value="${k}" ${ui.filtroKpi===k?'selected':''}>${kpiLabels[k]}</option>`).join('');
+
+  let kpiCards = `<div class="grid kpis">
+    ${ui.filtroKpi==='todos'||ui.filtroKpi==='qtdBL'?`<div class="kpi"><div class="label">QTD Banda Larga</div><div class="value">${totBL}</div></div>`:''}
+    ${ui.filtroKpi==='todos'||ui.filtroKpi==='qtdMovel5G'?`<div class="kpi"><div class="label">QTD Móvel 5G</div><div class="value">${totMovel}</div></div>`:''}
+    ${ui.filtroKpi==='todos'||ui.filtroKpi==='rReno'?`<div class="kpi"><div class="label">R$ Renovações</div><div class="value">${fmtR(totReno)}</div></div>`:''}
+    <div class="kpi"><div class="label">Comissão total</div><div class="value">${fmtR(totComissao)}</div></div>
+    <div class="kpi"><div class="label">Vendas lançadas</div><div class="value">${totVendas}</div></div>
+  </div>`;
+  let rankRows = [...ranking].sort((a,b)=>(b.qtdBL+b.qtdMovel5G)-(a.qtdBL+a.qtdMovel5G))
+    .map((r,i)=>`<tr><td>${i+1}º</td><td>${r.nome}</td><td>${r.qtdBL}</td><td>${r.qtdMovel5G}</td><td>${fmtR(r.rReno)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Sem dados.</td></tr>';
+
+  let vendasRows='';
+  for(const v of alvos){
+    const vs = await api('/vendas?vendedorId='+v.id+'&mes='+mes);
+    vendasRows += vs.map(s=>`<tr><td>${s.protocolo}</td><td>${v.nome}</td><td>${s.tipo}</td><td>${s.produto}</td><td>${s.dataVenda}</td><td>${fmtR(s.valor)}</td><td>${fmtR(s.comissaoValor)}</td></tr>`).join('');
+  }
+  if(!vendasRows) vendasRows = '<tr><td colspan="7" class="empty">Nenhuma venda no período.</td></tr>';
+
+  return `<div class="card"><h3>Filtros</h3>
+    <div class="formrow">
+      <div><label>Consultor</label><select id="fVendedor">${vendOpts}</select></div>
+      <div><label>Período (Mês/Ano)</label><input id="fMes" type="month" value="${mes}"></div>
+      <div><label>KPI</label><select id="fKpi">${kpiSelect}</select></div>
+    </div>
+  </div>
+  <div class="card"><h3>Resultados da equipe — ${mes}</h3>${kpiCards}</div>
+  <div class="card"><h3>Ranking por KPI</h3>
+    <table><thead><tr><th>#</th><th>Consultor</th><th>QTD Banda Larga</th><th>QTD Móvel 5G</th><th>R$ Renovações</th></tr></thead><tbody>${rankRows}</tbody></table>
+  </div>
+  <div class="card"><h3>Vendas detalhadas</h3>
+    <table><thead><tr><th>Protocolo</th><th>Consultor</th><th>Tipo</th><th>Produto</th><th>Data</th><th>Valor</th><th>Comissão</th></tr></thead><tbody>${vendasRows}</tbody></table>
+  </div>
+  <div class="card"><h3>Fechamento do mês</h3>
+    <p style="font-size:13px;color:var(--muted)">Ao fechar o mês, os resultados atuais são congelados e passam a compor o histórico, disponível para gerente e consultores.</p>
+    <button class="btn" onclick="fecharMes('${mes}')">Fechar mês ${mes} e gerar histórico</button>
+  </div>`;
+}
+function bindDashboardEvents(){
+  const fv=document.getElementById('fVendedor'), fm=document.getElementById('fMes'), fk=document.getElementById('fKpi');
+  if(fv) fv.onchange = ()=>{ ui.filtroVendedorId=fv.value; loadView(); };
+  if(fm) fm.onchange = ()=>{ ui.filtroMes=fm.value; loadView(); };
+  if(fk) fk.onchange = ()=>{ ui.filtroKpi=fk.value; loadView(); };
+}
+async function fecharMes(mes){
+  if(!confirm('Confirma o fechamento do mês '+mes+'?')) return;
+  await api('/historico/fechar',{method:'POST', body:JSON.stringify({mes})});
+  alert('Mês '+mes+' arquivado com sucesso.');
+  loadView();
+}
+async function gerComissoesHtml(){
+  const mes = ui.filtroMes || mesAtual();
+  const ranking = await api('/ranking/'+user.id+'?mes='+mes);
+  const comissoes = await api('/comissoes?mes='+mes);
+  let rows = ranking.map(v=>{
+    const c = comissoes.find(x=>x.vendedorId===v.id);
+    const badge = c && c.status==='validado' ? '<span class="badge ok">Validado</span>' : (c ? '<span class="badge warn">Pendente</span>' : '<span class="badge danger">Não lançado</span>');
+    return `<tr><td>${v.nome}</td>
+      <td><input type="number" step="0.01" value="${c?c.valor:0}" style="width:110px" onchange="setComissaoValor('${v.id}','${mes}',this.value)"></td>
+      <td><input value="${c?c.obs||'':''}" placeholder="observação" onchange="setComissaoObs('${v.id}','${mes}',this.value)"></td>
+      <td>${badge}</td></tr>`;
+  }).join('');
+  return `<div class="card"><h3>Grade de Comissões — ${mes}</h3>
+    <p style="font-size:13px;color:var(--muted)">Cada linha fica visível apenas para o respectivo consultor, que deve validar o valor.</p>
+    <table><thead><tr><th>Consultor</th><th>Valor (R$)</th><th>Observação</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
+  </div>`;
+}
+async function setComissaoValor(vendedorId, mes, valor){
+  await api('/comissoes',{method:'POST', body:JSON.stringify({vendedorId, mesAno:mes, valor})});
+  loadView();
+}
+async function setComissaoObs(vendedorId, mes, obs){
+  await api('/comissoes',{method:'POST', body:JSON.stringify({vendedorId, mesAno:mes, obs})});
+}
+
+/* ---------- Contestações (comum) ---------- */
+async function contestacoesHtml(perfil){
+  const r = await api('/contestacoes');
+  const sHtml = r.sistemaOnly.map(p=>`<div class="diffitem">Protocolo ${p} — presente apenas no Sistema</div>`).join('') || '<div class="empty">Nenhuma divergência.</div>';
+  const cHtml = r.consultorOnly.map(p=>`<div class="diffitem">Protocolo ${p} — presente apenas no registro do Consultor</div>`).join('') || '<div class="empty">Nenhuma divergência.</div>';
+  let addForm='';
+  if(perfil==='gerente'){
+    addForm = `<div class="formrow"><div><label>Adicionar protocolo do Sistema</label><input id="pSis"></div>
+      <div style="align-self:end"><button class="btn secondary" style="width:100%" onclick="addProtocoloSistema()">Adicionar</button></div></div>`;
+  } else {
+    addForm = `<div class="formrow"><div><label>Registrar protocolo (Consultor)</label><input id="pCon"></div>
+      <div style="align-self:end"><button class="btn secondary" style="width:100%" onclick="addProtocoloConsultor()">Adicionar</button></div></div>`;
+  }
+  return `<div class="card"><h3>Contestações — Protocolos Sistema x Consultor</h3>
+    <p style="font-size:13px;color:var(--muted)">Comparação entre protocolos apurados pelo sistema e informados pelo consultor. Mostra apenas as divergências.</p>
+    ${addForm}
+    <div class="diffbox">
+      <div><h4>Somente no Sistema (${r.sistemaOnly.length})</h4>${sHtml}</div>
+      <div><h4>Somente no Consultor (${r.consultorOnly.length})</h4>${cHtml}</div>
+    </div>
+  </div>`;
+}
+async function addProtocoloSistema(){
+  const v=gv('pSis'); if(!v) return;
+  await api('/contestacoes/sistema',{method:'POST', body:JSON.stringify({protocolo:v})}); loadView();
+}
+async function addProtocoloConsultor(){
+  const v=gv('pCon'); if(!v) return;
+  await api('/contestacoes/consultor',{method:'POST', body:JSON.stringify({protocolo:v})}); loadView();
+}
+
+/* ---------- Histórico (comum) ---------- */
+async function historicoHtml(){
+  const lista = await api('/historico');
+  if(lista.length===0) return '<div class="card"><h3>Histórico Mensal</h3><div class="empty">Nenhum mês fechado ainda.</div></div>';
+  return lista.map(h=>`<div class="card"><h3>${h.mes} <span class="pill">Fechado em ${new Date(h.fechadoEm).toLocaleDateString('pt-BR')}</span></h3>
+    <div class="grid kpis">
+      <div class="kpi"><div class="label">QTD Banda Larga</div><div class="value">${h.qtdBL}</div></div>
+      <div class="kpi"><div class="label">QTD Móvel 5G</div><div class="value">${h.qtdMovel5G}</div></div>
+      <div class="kpi"><div class="label">R$ Renovações</div><div class="value">${fmtR(h.rReno)}</div></div>
+      <div class="kpi"><div class="label">Comissão total</div><div class="value">${fmtR(h.comissaoTotal)}</div></div>
+    </div></div>`).join('');
+}
+
+/* ================= VENDEDOR ================= */
+async function renderVendedor(c){
+  const tabs=[['dashboard','Meu Dashboard'],['vendas','Minhas Vendas'],['ranking','Ranking'],['contestacoes','Contestações'],['comissoes','Minha Comissão'],['historico','Histórico']];
+  c.innerHTML = tabsHtml(tabs, ui.venTab, 'vtab') + '<div id="venContent">Carregando...</div>';
+  bindTabs('vtab','venTab', ()=>loadView());
+  const vc = document.getElementById('venContent');
+  if(ui.venTab==='dashboard') vc.innerHTML = await venDashboardHtml();
+  else if(ui.venTab==='vendas') vc.innerHTML = await venVendasHtml();
+  else if(ui.venTab==='ranking') vc.innerHTML = await venRankingHtml();
+  else if(ui.venTab==='contestacoes') vc.innerHTML = await contestacoesHtml('vendedor');
+  else if(ui.venTab==='comissoes') vc.innerHTML = await venComissaoHtml();
+  else vc.innerHTML = await historicoHtml();
+}
+async function venDashboardHtml(){
+  const mes = mesAtual();
+  const k = await api('/kpis/'+user.id+'?mes='+mes);
+  function barra(atual, meta){ const pct = meta>0 ? Math.min(100,(atual/meta)*100) : 0; return `<div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>`; }
+  return `<div class="card"><h3>Resultados de ${mes}</h3>
+    <div class="grid kpis">
+      <div class="kpi"><div class="label">QTD Banda Larga</div><div class="value">${k.qtdBL}</div><div class="sub">Meta: ${k.meta.qtdBL} · Projeção: ${k.projecao.qtdBL.toFixed(1)}</div>${barra(k.qtdBL,k.meta.qtdBL)}</div>
+      <div class="kpi"><div class="label">QTD Móvel 5G</div><div class="value">${k.qtdMovel5G}</div><div class="sub">Meta: ${k.meta.qtdMovel5G} · Projeção: ${k.projecao.qtdMovel5G.toFixed(1)}</div>${barra(k.qtdMovel5G,k.meta.qtdMovel5G)}</div>
+      <div class="kpi"><div class="label">R$ Renovações</div><div class="value">${fmtR(k.rReno)}</div><div class="sub">Meta: ${fmtR(k.meta.rReno)} · Projeção: ${fmtR(k.projecao.rReno)}</div>${barra(k.rReno,k.meta.rReno)}</div>
+      <div class="kpi"><div class="label">Comissão do mês</div><div class="value">${fmtR(k.comissaoTotal)}</div></div>
+    </div></div>`;
+}
+async function venVendasHtml(){
+  const vs = (await api('/vendas')).sort((a,b)=>b.dataVenda.localeCompare(a.dataVenda));
+  let rows = vs.map(s=>`<tr><td>${s.protocolo}</td><td>${s.tipo}</td><td>${s.cliente}</td><td>${s.produto}</td><td>${s.dataVenda}</td><td>${fmtR(s.valor)}</td><td>${fmtR(s.comissaoValor)}</td>
+    <td><button class="btn small secondary" onclick="editVenda('${s.id}')">Editar</button>
+    <button class="btn small danger" onclick="delVenda('${s.id}')">Excluir</button></td></tr>`).join('') || '<tr><td colspan="8" class="empty">Nenhuma venda registrada.</td></tr>';
+  return `<div class="card"><h3>Registrar Nova Venda</h3>
+    <div class="formrow">
+      <div><label>Protocolo</label><input id="nProtocolo"></div>
+      <div><label>Tipo</label><select id="nTipo"><option>Novo Acesso</option><option>Renovação Contratual</option><option>Adicional de Serviço</option><option>Transferência de Endereço</option><option>Migração de Tecnologia</option></select></div>
+      <div><label>Cliente</label><input id="nCliente"></div>
+      <div><label>Produto</label><select id="nProduto"><option>Banda Larga</option><option>Telefonia móvel 5G</option><option>TV</option><option>Outros</option></select></div>
+      <div><label>Data Venda</label><input id="nData" type="date"></div>
+      <div><label>Valor (R$)</label><input id="nValor" type="number" step="0.01"></div>
+    </div>
+    <button class="btn" onclick="addVenda()">+ Registrar Venda</button>
+  </div>
+  <div class="card"><h3>Minhas Vendas</h3>
+    <table><thead><tr><th>Protocolo</th><th>Tipo</th><th>Cliente</th><th>Produto</th><th>Data</th><th>Valor</th><th>Comissão</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table>
+  </div>`;
+}
+async function addVenda(){
+  const protocolo=gv('nProtocolo'), tipo=gv('nTipo'), cliente=gv('nCliente'), produto=gv('nProduto'), dataVenda=gv('nData'), valor=gv('nValor');
+  if(!protocolo||!cliente) return alert('Preencha protocolo e cliente.');
+  try{ await api('/vendas',{method:'POST', body:JSON.stringify({protocolo,tipo,cliente,produto,dataVenda,valor})}); loadView(); }
+  catch(e){ alert(e.message); }
+}
+async function editVenda(id){
+  const vs = await api('/vendas');
+  const s = vs.find(x=>x.id===id);
+  const cliente = prompt('Cliente:', s.cliente); if(cliente===null) return;
+  const valor = prompt('Valor (R$):', s.valor); if(valor===null) return;
+  await api('/vendas/'+id,{method:'PUT', body:JSON.stringify({cliente,valor})}); loadView();
+}
+async function delVenda(id){
+  if(!confirm('Excluir esta venda?')) return;
+  await api('/vendas/'+id,{method:'DELETE'}); loadView();
+}
+async function venRankingHtml(){
+  const mes = mesAtual();
+  const ranking = await api('/ranking/'+user.gerenteId+'?mes='+mes);
+  function ranked(key){
+    return [...ranking].sort((a,b)=>b[key]-a[key]).map((r,i)=>`<tr><td>${i+1}º</td><td>${r.nome}${r.id===user.id?' (você)':''}</td><td>${key==='rReno'?fmtR(r[key]):r[key]}</td></tr>`).join('');
+  }
+  return `<div class="card"><h3>Ranking da Equipe — ${mes}</h3>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
+      <div><h4>QTD Banda Larga</h4><table><thead><tr><th>#</th><th>Consultor</th><th>Valor</th></tr></thead><tbody>${ranked('qtdBL')}</tbody></table></div>
+      <div><h4>QTD Móvel 5G</h4><table><thead><tr><th>#</th><th>Consultor</th><th>Valor</th></tr></thead><tbody>${ranked('qtdMovel5G')}</tbody></table></div>
+      <div><h4>R$ Renovações</h4><table><thead><tr><th>#</th><th>Consultor</th><th>Valor</th></tr></thead><tbody>${ranked('rReno')}</tbody></table></div>
+    </div></div>`;
+}
+async function venComissaoHtml(){
+  const comissoes = await api('/comissoes');
+  let rows = comissoes.sort((a,b)=>b.mesAno.localeCompare(a.mesAno)).map(c=>{
+    const badge = c.status==='validado' ? '<span class="badge ok">Validado</span>' : '<span class="badge warn">Pendente</span>';
+    return `<tr><td>${c.mesAno}</td><td>${fmtR(c.valor)}</td><td>${c.obs||'-'}</td><td>${badge}</td>
+      <td>${c.status!=='validado'?`<button class="btn small" onclick="validarComissao('${c.id}')">Validar</button>`:'-'}</td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="empty">Nenhuma comissão lançada ainda.</td></tr>';
+  return `<div class="card"><h3>Minha Comissão</h3>
+    <p style="font-size:13px;color:var(--muted)">Somente você visualiza esta grade. Confira os valores lançados pelo seu gerente e valide.</p>
+    <table><thead><tr><th>Mês</th><th>Valor</th><th>Observação</th><th>Status</th><th>Ação</th></tr></thead><tbody>${rows}</tbody></table>
+  </div>`;
+}
+async function validarComissao(id){
+  await api('/comissoes/'+id+'/validar',{method:'PATCH'}); loadView();
+}
+
+render();
+</script>
+</body>
+</html>
